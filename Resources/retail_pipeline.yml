@@ -1,0 +1,11 @@
+resources:
+  pipelines:
+    retail_pulse_pipeline:
+      name: retail_pulse_pipeline
+      catalog: workspace
+      schema: retail_pulse
+      serverless: true
+      continuous: false
+      libraries:
+        - file:
+            path: ../src/pipeline/retail_pipeline.py

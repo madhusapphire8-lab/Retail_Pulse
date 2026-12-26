@@ -1,0 +1,24 @@
+resources:
+  jobs:
+    retail_pulse_job:
+      name: retail_pulse_job
+      tasks:
+        - task_key: generate_orders
+          notebook_task:
+            notebook_path: ../src/01_generate_orders.py
+            base_parameters:
+              batches: "8"
+
+        - task_key: run_pipeline
+          depends_on:
+            - task_key: generate_orders
+          max_retries: 1
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.retail_pulse_pipeline.id}
+
+        - task_key: validate
+          depends_on:
+            - task_key: run_pipeline
+          notebook_task:
+            notebook_path: ../src/02_validate.py
+
