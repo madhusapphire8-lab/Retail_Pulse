@@ -1,24 +1,41 @@
-name: deploy 
+name: deploy
+
 on:
   pull_request:
     branches: [main]
   push:
     branches: [main]
 
-env:
-  DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
-  DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
-
 jobs:
   validate:
     name: CI - check the code and the bundle
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - uses: databricks/setup-cli@main
       - name: Check Python syntax
         run: python -m compileall -q src
+      - name: Check Databricks credentials
+        id: databricks_credentials
+        env:
+          DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+          DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+        run: |
+          if [ -z "$DATABRICKS_HOST" ] || [ -z "$DATABRICKS_TOKEN" ] ||
+             [[ "$DATABRICKS_HOST" == *"your-workspace"* ]] ||
+             [[ "$DATABRICKS_HOST" == *"<"* ]]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "Databricks credentials are not configured; bundle validation is being skipped."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Validate the bundle
+        if: steps.databricks_credentials.outputs.configured == 'true'
+        env:
+          DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+          DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
         run: databricks bundle validate -t dev
 
   deploy:
@@ -26,9 +43,31 @@ jobs:
     needs: validate
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - uses: databricks/setup-cli@main
+      - name: Check Databricks credentials
+        env:
+          DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+          DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+        run: |
+          if [ -z "$DATABRICKS_HOST" ]; then
+            echo "::error::DATABRICKS_HOST is not configured. Add the workspace URL as a repository Actions secret."
+            exit 1
+          fi
+          if [ -z "$DATABRICKS_TOKEN" ]; then
+            echo "::error::DATABRICKS_TOKEN is not configured. Add a Databricks personal access token as a repository Actions secret."
+            exit 1
+          fi
+          if [[ "$DATABRICKS_HOST" == *"your-workspace"* ]] || [[ "$DATABRICKS_HOST" == *"<"* ]]; then
+            echo "::error::DATABRICKS_HOST contains a placeholder. Set it to your Databricks workspace URL, for example https://adb-123456789.cloud.databricks.com."
+            exit 1
+          fi
       - name: Deploy the bundle
+        env:
+          DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+          DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
         run: databricks bundle deploy -t dev
 
