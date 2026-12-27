@@ -1,5 +1,5 @@
 bundle:
-  name: retail-pulse
+  name: Retail_Pulse
 
 include:
   - resources/*.yml
